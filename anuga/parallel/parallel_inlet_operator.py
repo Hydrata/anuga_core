@@ -196,7 +196,7 @@ class Parallel_Inlet_operator(Inlet_operator):
             Q2 = self.update_Q(t + timestep)
             volume = 0.5 * (Q1 + Q2) * timestep
 
-            assert current_volume >= 0.0, 'Volume of water in inlet negative!'
+            current_volume = self._check_inlet_volume(current_volume, total_area)
 
             for i in self.procs:
                 if i == self.master_proc:
@@ -345,9 +345,7 @@ class Parallel_Inlet_operator(Inlet_operator):
 
             volume = 0.5*(Q1+Q2)*timestep
 
-
-
-            assert current_volume >= 0.0 , 'Volume of watrer in inlet negative!'
+            current_volume = self._check_inlet_volume(current_volume, total_area)
 
             for i in self.procs:
                 if i == self.master_proc: continue

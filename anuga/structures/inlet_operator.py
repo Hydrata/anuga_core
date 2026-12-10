@@ -83,6 +83,40 @@ class Inlet_operator(anuga.Operator):
         self._gpu_op_id = None
         self._gpu_initialized = False
 
+    # A negative inlet water volume no deeper than this (m), spread over the
+    # inlet area, is floating-point round-off, not a real loss of water. It is
+    # orders of magnitude below any depth the solver resolves (minimum_allowed_height
+    # is 1e-5 m by default) yet far above the round-off seen in practice
+    # (about 1e-15 m^3, after a device -> host sync in GPU mode).
+    negative_volume_tolerance = 1.0e-9
+
+    # Report a clamped round-off volume on the first occurrence and then
+    # every this many occurrences, not every step.
+    negative_volume_report_interval = 1000
+
+    def _check_inlet_volume(self, current_volume, total_area):
+        """Return current_volume, with a round-off negative set to 0.0.
+
+        A negative volume larger than the round-off tolerance still raises.
+        """
+
+        if current_volume >= 0.0:
+            return current_volume
+
+        tolerance = self.negative_volume_tolerance * max(total_area, 1.0)
+        assert -current_volume <= tolerance, \
+            'Volume of water in inlet negative! (%g m^3)' % current_volume
+
+        count = getattr(self, '_negative_volume_count', 0) + 1
+        self._negative_volume_count = count
+        if count == 1 or count % self.negative_volume_report_interval == 0:
+            from anuga.utilities import log
+            log.warning('Inlet_operator %s: round-off negative inlet volume '
+                        '%g m^3 set to 0 at t=%g (occurrence %d)'
+                        % (self.label, current_volume, self.domain.get_time(), count))
+
+        return 0.0
+
     def _init_gpu(self):
         """Initialize GPU inlet operator (lazy, called on first __call__ in GPU mode).
 
@@ -147,7 +181,7 @@ class Inlet_operator(anuga.Operator):
         current_volume = gpu_ext.inlet_get_volume_gpu(gpu_dom, op_id)
         total_area = self.inlet.area
 
-        assert current_volume >= 0.0
+        current_volume = self._check_inlet_volume(current_volume, total_area)
 
         # Compute Q on CPU (scalar, cheap)
         Q1 = self.update_Q(t)
@@ -232,7 +266,7 @@ class Inlet_operator(anuga.Operator):
         #print(current_volume)
         #print(total_area)
 
-        assert current_volume >= 0.0
+        current_volume = self._check_inlet_volume(current_volume, total_area)
 
         Q1 = self.update_Q(t)
         Q2 = self.update_Q(t + timestep)
