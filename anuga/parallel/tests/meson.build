@@ -36,6 +36,7 @@ python_sources = [
   'test_parallel_inlet_fsvi.py',
   'test_parallel_inlet_operator.py',
   'test_parallel_inlet_operator_with_region.py',
+  'test_parallel_inlet_roundoff.py',
   'test_parallel_negative_cells_deadlock.py',
   'test_parallel_riverwall.py',
   'test_parallel_shallow_domain.py',

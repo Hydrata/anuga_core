@@ -482,6 +482,37 @@ class Test_inlet_operator(unittest.TestCase):
 
 
 # =========================================================================
+    def _negative_volume_inlet(self, volume):
+        """Inlet whose measured water volume is forced to ``volume`` (m^3)."""
+        domain = self._simple_domain()
+        line = [[8.0, 5.0], [12.0, 5.0]]
+        op = Inlet_operator(domain, line, Q=2.0)
+        op.inlet.get_total_water_volume = lambda: volume
+        domain.timestep = 1.0
+        return domain, op
+
+    def test_roundoff_negative_volume_is_clamped(self):
+        """A round-off negative inlet volume (~-1e-15 m^3) is treated as zero.
+
+        Seen when GPU mode syncs device -> host for a CPU-only operator
+        (e.g. a culvert): the inlet then measures about -1e-15 m^3 at the
+        first step and used to fail the 'Volume of water in inlet negative!'
+        assert.
+        """
+        domain, op = self._negative_volume_inlet(-6.3e-15)
+
+        op()
+
+        self.assertAlmostEqual(op.get_total_applied_volume(), 2.0)
+
+    def test_real_negative_volume_still_raises(self):
+        """A clearly negative inlet volume is still an error."""
+        domain, op = self._negative_volume_inlet(-1.0e-3)
+
+        with self.assertRaises(AssertionError):
+            op()
+
+
 if __name__ == "__main__":
     suite = unittest.TestLoader().loadTestsFromTestCase(Test_inlet_operator)
     runner = unittest.TextTestRunner()
