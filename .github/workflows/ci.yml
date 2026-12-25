@@ -35,7 +35,9 @@ jobs:
       - name: Install anuga with rasterio
         run: |
           pip install --no-build-isolation -e ".[io]"
-          pip install pytest six dill scipy mpi4py netCDF4 matplotlib triangle pymetis
+          # TASK-5296: triangle does not build on 3.14 (longintrepr.h is gone). It is
+          # only the fallback when meshpy is absent, and meshpy installs.
+          pip install pytest six dill scipy mpi4py netCDF4 matplotlib "triangle; python_version < '3.14'" pymetis
 
       - name: Verify no GDAL installed
         run: |
@@ -71,6 +73,8 @@ jobs:
           # cython<3.3: 3.3.0 rejects sparse_matrix_ext.pyx (TASK-2863).
           pip install meson-python meson ninja "cython<3.3" pybind11 numpy
           pip install "GDAL==$(gdal-config --version)"
+          # No cp314 wheel for fiona: build it here, with build isolation on.
+          pip install fiona
           pip install --no-build-isolation ".[data,io,parallel,dev]"
           pip install six affine sympy utm
 
