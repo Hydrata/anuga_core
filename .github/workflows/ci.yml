@@ -15,7 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        python-version: ["3.10", "3.12"]
+        # TASK-5296: 3.14 ADDS a check; the required 3.10/3.12 names are unchanged.
+        python-version: ["3.10", "3.12", "3.14"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -42,3 +43,39 @@ jobs:
 
       - name: Run GeoTIFF tests
         run: pytest anuga/file_conversion/tests/test_tif2.py -v
+
+  # TASK-5296: the job above runs only the GeoTIFF tests, so this one runs the
+  # whole suite on 3.14, with system GDAL as on the Hydrata boxes.
+  test-full-py314:
+    name: Full test suite (3.14)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0  # git describe needs history for the version
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+
+      - name: Install system GDAL + build toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential gfortran libopenmpi-dev openmpi-bin gdal-bin libgdal-dev
+
+      - name: Install anuga and test dependencies
+        run: |
+          pip install --upgrade pip
+          # cython<3.3: 3.3.0 rejects sparse_matrix_ext.pyx (TASK-2863).
+          pip install meson-python meson ninja "cython<3.3" pybind11 numpy
+          pip install "GDAL==$(gdal-config --version)"
+          pip install --no-build-isolation ".[data,io,parallel,dev]"
+          pip install six affine sympy utm
+
+      - name: Run the full test suite
+        run: |
+          mkdir -p sandpit && cd sandpit
+          export OMP_NUM_THREADS=1
+          pytest -rs --pyargs anuga
